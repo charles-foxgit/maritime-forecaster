@@ -1,0 +1,43 @@
+================================================================================
+  EASIEST WAY — NO TERMINAL, NO PYTHON (try this first)
+================================================================================
+
+1) Open Finder.
+
+2) Go to this folder:
+   Forecast Folder  →  Forecasting Programs  →  Spectral  →  app
+
+3) Double-click the file named:
+      index.html
+
+   It should open in your web browser (Safari or Chrome).
+
+4) Click "Run model" on the page.
+
+If the page looks plain or buttons do nothing, use the "Other way" below.
+
+
+================================================================================
+  OTHER WAY — TERMINAL + PYTHON (only if the easy way fails)
+================================================================================
+
+That message about "xcode-select" and "developer tools" means your Mac does
+not have Apple's free "Command Line Tools" yet. Python uses them.
+
+OPTION A — Install the tools (one time, a few minutes)
+  - When a window pops up asking to install, click INSTALL or Get Xcode Tools.
+  - Wait until it finishes.
+  - Then in Terminal you can use:
+        python3 -m http.server 8765
+    and open:  http://127.0.0.1:8765/
+
+OPTION B — Skip Python
+  - Use the EASIEST WAY above (double-click index.html) instead.
+
+
+================================================================================
+  STILL STUCK?
+================================================================================
+
+Write down exactly what you see (or take a screenshot) and which step number
+you are on.

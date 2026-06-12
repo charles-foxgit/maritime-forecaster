@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Maritime Forecaster Toolbox</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;1,9..40,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="mft-home" id="top" aria-hidden="false">
+      <div class="mft-logo-wrap">
+        <img
+          class="mft-landing-logo"
+          src="assets/mft-logo.png"
+          width="640"
+          height="200"
+          alt="FOX — nearshore, prediction, exploitation"
+        />
+      </div>
+      <h1 class="mft-landing-title">Maritime Forecaster Toolbox</h1>
+      <nav class="mft-nav" aria-label="Toolbox sections">
+        <button type="button" class="mft-nav-btn" data-mft-tool="spectral-swell">Spectral Swell Model</button>
+        <button type="button" class="mft-nav-btn" data-mft-tool="nearshore">Nearshore</button>
+        <button type="button" class="mft-nav-btn" data-mft-tool="wind-wave-forecast">Wind Wave</button>
+        <button type="button" class="mft-nav-btn" data-mft-tool="hurricane-wave-forecast">Hurricane Model</button>
+        <button type="button" class="mft-nav-btn" data-mft-tool="sand-transport">Sand Transport</button>
+        <button type="button" class="mft-nav-btn" data-mft-tool="drift-module">Drift Module</button>
+        <button type="button" class="mft-nav-btn" data-mft-tool="wave-orbitals">Wave Orbitals</button>
+      </nav>
+    </div>
+    <div id="mft-workspace" class="mft-workspace hidden" aria-hidden="true">
+      <div class="mft-workspace-toolbar">
+        <button type="button" class="secondary" id="mft-back-home">← Toolbox home</button>
+        <span id="mft-workspace-label" class="mft-workspace-label muted" aria-live="polite"></span>
+      </div>
+      <main>
+      <section id="spectral-swell" class="tool-section mft-tool-pane" aria-labelledby="spectral-swell-heading" tabindex="-1">
+        <div class="panel tool-section-intro">
+          <h2 id="spectral-swell-heading" class="tool-section-heading">Spectral Swell Model</h2>
+          <p class="muted">
+            Set the <strong>forecast point</strong> (lat/lon, UTC year), enter one or two <strong>wind fetches</strong>
+            (second continues the first). Distances are nautical miles; wind in knots. Run to see decayed swell at the
+            point.
+          </p>
+        </div>
+      <form id="swell-form" class="panel">
+        <h2>Target location</h2>
+        <div class="grid grid-2">
+          <label>
+            Latitude ° (negative = South)
+            <input type="number" id="fc-lat" step="any" placeholder="34.3" required />
+          </label>
+          <label>
+            Longitude ° (negative = West)
+            <input type="number" id="fc-lon" step="any" placeholder="-120.7" required />
+          </label>
+          <label class="grid-span-2">
+            Year (for calendar &amp; leap math — match your fetch dates)
+            <input type="number" id="year" name="year" min="1970" max="2100" step="1" required />
+          </label>
+        </div>
+      </form>
+
+      <div id="fetch-container" class="panel">
+        <h2>Wind fetches</h2>
+        <p class="muted">Up to two fetches. The year in each date must match the simulation year. Add a second fetch to continue the sea state after the first.</p>
+        <div id="fetches"></div>
+        <div class="actions">
+          <button type="button" class="secondary" id="add-fetch">Add second fetch</button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="primary" id="run-btn">Run model</button>
+      </div>
+      <p class="section-jumps">
+        <button type="button" class="link-button" data-mft-home>Toolbox</button>
+        <span class="muted"> · </span>
+        <button type="button" class="link-button" data-mft-tool="nearshore">Nearshore</button>
+        <span class="muted"> · </span>
+        <button type="button" class="link-button" data-mft-tool="wind-wave-forecast">Wind Wave</button>
+        <span class="muted"> · </span>
+        <button type="button" class="link-button" data-mft-tool="hurricane-wave-forecast">Hurricane</button>
+        <span class="muted"> · </span>
+        <button type="button" class="link-button" data-mft-tool="sand-transport">Sand Transport</button>
+      </p>
+      <div id="form-error" class="error hidden"></div>
+
+      <section id="results" class="hidden">
+        <div class="panel">
+          <h2>Event summary</h2>
+          <div id="summary-geo"></div>
+        </div>
+        <div class="panel">
+          <h2>Swell at forecast point</h2>
+          <p class="muted chart-hint">Hourly predictions (UTC). Hover for swell height and period.</p>
+          <div class="chart-controls">
+            <label class="inline-label">
+              Time display
+              <select id="chart-timezone">
+                <option value="utc" selected>UTC</option>
+                <option value="local">Local (computer clock)</option>
+              </select>
+            </label>
+          </div>
+          <p id="chart-fallback" class="muted hidden">
+            Charts need a one-time internet load for the graph library. Use the table link below for numbers.
+          </p>
+          <div class="chart-wrap">
+            <canvas id="chart-hs" aria-label="Swell height vs time at forecast point"></canvas>
+          </div>
+        </div>
+
+        <div class="panel">
+          <p class="hourly-toggle-row">
+            <button type="button" class="link-button" id="toggle-hourly">Show hourly spectral table</button>
+            <span class="muted" style="font-size: 0.88rem"> · Same hourly series as the plot. Dates begin when energy first appears at the site.</span>
+          </p>
+          <div id="hourly-wrap" class="hidden">
+            <h3 class="subhead">Hourly spectral output</h3>
+            <div id="tables"></div>
+          </div>
+        </div>
+      </section>
+      </section>
+
+      <section id="nearshore" class="panel nearshore-section mft-tool-pane" aria-labelledby="nearshore-heading" tabindex="-1">
+        <h2 id="nearshore-heading">The Nearshore</h2>
+        <p class="muted nearshore-lead">
+          Enter swell height and period (and beach parameters) here — values are <strong>not</strong> taken from
+          the spectral model above. Use anytime; no need to run the swell model.
+        </p>
+        <div class="grid grid-2 nearshore-inputs">
+          <label>
+            Swell Height
+            <input type="number" id="ns-swell-height" step="any" min="0" placeholder="e.g. 4.5" />
+            <span class="field-unit">feet</span>
+          </label>
+          <label>
+            Swell Period
+            <input type="number" id="ns-swell-period" step="any" min="0" placeholder="e.g. 12" />
+            <span class="field-unit">seconds</span>
+          </label>
+          <label>
+            Beach Slope <span class="tip">(must be between 0.01 and 0.1)</span>
+            <input type="number" id="ns-beach-slope" step="any" placeholder="e.g. 0.05" />
+          </label>
+          <label>
+            Wave angle to bathymetry <span class="tip">(integer 0–40°; drives K<sub>r</sub> below)</span>
+            <input type="number" id="ns-bathymetry-angle" step="1" min="0" max="40" value="0" />
+            <span class="field-unit">degrees</span>
+          </label>
+          <label>
+            Breaking angle <span class="tip">(degrees — alongshore drift only; optional)</span>
+            <input type="number" id="ns-breaking-angle" step="any" placeholder="e.g. 15" />
+            <span class="field-unit">degrees</span>
+          </label>
+          <label>
+            Breaking angle <span class="tip">(Secondary swell — alongshore drift when source is secondary)</span>
+            <input type="number" id="ns-secondary-breaking-angle" step="any" placeholder="e.g. 15" />
+            <span class="field-unit">degrees</span>
+          </label>
+          <label class="grid-span-2">
+            Alongshore drift uses
+            <select id="ns-drift-source">
+              <option value="primary" selected>Primary swell</option>
+              <option value="secondary">Secondary swell</option>
+            </select>
+          </label>
+          <div class="grid-span-2 nearshore-subhead">Secondary Swell</div>
+          <label>
+            Swell Height
+            <input
+              type="number"
+              id="ns-secondary-swell-height"
+              step="any"
+              min="0"
+              placeholder="e.g. 2.5"
+            />
+            <span class="field-unit">feet</span>
+          </label>
+          <label>
+            Swell Period
+            <input
+              type="number"
+              id="ns-secondary-swell-period"
+              step="any"
+              min="0"
+              placeholder="e.g. 16"
+            />
+            <span class="field-unit">seconds</span>
+          </label>
+          <label>
+            Refraction K<sub>r</sub> override
+            <span class="tip">(optional — leave blank to use computed value below)</span>
+            <input type="number" id="ns-kr-override" step="any" placeholder="" />
+          </label>
+          <label>
+            Frictional loss override
+            <span class="tip">(optional — leave blank to use computed value below; 0–1)</span>
+            <input type="number" id="ns-flc-override" step="any" min="0" max="1" placeholder="" />
+          </label>
+        </div>
+        <div class="nearshore-intermediate" aria-live="polite">
+          <div class="nearshore-intermediate-row">
+            <span class="nearshore-intermediate-label">Deep-water wavelength L</span>
+            <span class="nearshore-intermediate-value" id="ns-deep-water-L">—</span>
+            <span class="nearshore-intermediate-unit">ft</span>
+            <span class="nearshore-intermediate-paren" id="ns-deep-water-Lm"></span>
+          </div>
+          <div class="nearshore-intermediate-row">
+            <span class="nearshore-intermediate-label">K<sub>r</sub> (computed)</span>
+            <span class="nearshore-intermediate-value" id="ns-refraction-kr">—</span>
+          </div>
+          <div class="nearshore-intermediate-row">
+            <span class="nearshore-intermediate-label">Frictional loss (computed)</span>
+            <span class="nearshore-intermediate-value" id="ns-frictional-computed">—</span>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" class="primary" id="ns-calculate">Calculate</button>
+        </div>
+        <p id="ns-error" class="error hidden" role="alert"></p>
+        <div class="nearshore-output-wrap">
+          <table class="nearshore-table">
+            <tbody>
+              <tr>
+                <th scope="row">K<sub>r</sub> used in calculation</th>
+                <td id="ns-kr-used">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Frictional loss used</th>
+                <td id="ns-flc-used">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Primary surf height range</th>
+                <td id="ns-approx-breaker-height">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Secondary surf height range</th>
+                <td id="ns-secondary-surf-height-range">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Periodic combined surf height</th>
+                <td id="ns-periodic-combined-surf-height">—</td>
+              </tr>
+              <tr>
+                <th scope="row" id="ns-alongshore-drift-label">Alongshore Drift</th>
+                <td id="ns-alongshore-drift">—</td>
+              </tr>
+              <tr>
+                <th
+                  scope="row"
+                  colspan="2"
+                  style="text-align: left"
+                  class="nearshore-section-title"
+                >
+                  <strong>Primary swell</strong>
+                </th>
+              </tr>
+              <tr>
+                <th scope="row">Primary breaking wave type</th>
+                <td id="ns-breaking-type-primary">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Primary breaking depth range</th>
+                <td id="ns-breaking-depth-range-primary">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Primary surf zone width</th>
+                <td id="ns-surf-zone-width-primary">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Primary max longshore current location</th>
+                <td id="ns-max-vls-location-primary">—</td>
+              </tr>
+              <tr>
+                <th
+                  scope="row"
+                  colspan="2"
+                  style="text-align: left"
+                  class="nearshore-section-title"
+                >
+                  <strong>Secondary swell</strong>
+                </th>
+              </tr>
+              <tr>
+                <th scope="row">Secondary breaking wave type</th>
+                <td id="ns-breaking-type-secondary">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Secondary breaking depth range</th>
+                <td id="ns-breaking-depth-range-secondary">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Secondary surf zone width</th>
+                <td id="ns-surf-zone-width-secondary">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Secondary max longshore current location</th>
+                <td id="ns-max-vls-location-secondary">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="subhead nia-subhead">Surf Zone Image Analyzer</h3>
+        <p class="muted nia-intro">
+          Drop, drag, paste, or load an image (chart, photo, satellite view). Draw lines and arrows to map the
+          shoreline, bathymetry contours, and breaker line. Use the <strong>Angle</strong> tool to read relative
+          angles off a reference line — useful for finding the
+          <em>wave angle to bathymetry</em> and <em>breaking angle</em> values for the inputs above.
+        </p>
+
+        <div class="nia-toolbar" role="toolbar" aria-label="Image analyzer tools">
+          <input type="file" id="nia-file" accept="image/*" class="hidden" />
+          <button type="button" class="secondary" id="nia-load" title="Open an image from disk">Load image</button>
+          <span class="nia-sep" aria-hidden="true"></span>
+          <button type="button" class="nia-tool is-active" data-tool="select" title="Select &amp; move shapes">Select</button>
+          <button type="button" class="nia-tool" data-tool="line" title="Draw a line (two clicks)">Line</button>
+          <button type="button" class="nia-tool" data-tool="arrow" title="Draw an arrow (two clicks)">Arrow</button>
+          <button type="button" class="nia-tool" data-tool="slope" title="Draw a slope line (rise/run, e.g. for Beach Slope)">Slope</button>
+          <button type="button" class="nia-tool" data-tool="scalecal" title="Mark a known real-world distance on the image to set pixel scale (stable when zooming)">Scale cal</button>
+          <button type="button" class="nia-tool" data-tool="measure" title="Measure distance using the scale reference (image pixels — zoom-independent)">Measure</button>
+          <button type="button" class="nia-tool" data-tool="angle" title="Measure relative angle from a reference line">Angle</button>
+          <span class="nia-sep" aria-hidden="true"></span>
+          <label class="nia-color-label" title="Stroke color">
+            <span aria-hidden="true">Color</span>
+            <input type="color" id="nia-color" value="#ffcc33" />
+          </label>
+          <label class="nia-stroke-label" title="Stroke width (px)">
+            <span aria-hidden="true">Width</span>
+            <input type="range" id="nia-stroke" min="1" max="10" step="1" value="3" />
+            <span id="nia-stroke-val" class="muted" aria-live="off">3</span>
+          </label>
+          <span class="nia-sep" aria-hidden="true"></span>
+          <button type="button" class="secondary" id="nia-zoom-out" title="Zoom out (or scroll wheel)">−</button>
+          <span id="nia-zoom-readout" class="nia-zoom-readout" aria-live="polite">100%</span>
+          <button type="button" class="secondary" id="nia-zoom-in" title="Zoom in (or scroll wheel)">+</button>
+          <button type="button" class="secondary" id="nia-zoom-fit" title="Fit image to view (reset zoom &amp; pan)">Fit</button>
+          <span class="nia-sep" aria-hidden="true"></span>
+          <button type="button" class="secondary" id="nia-undo" title="Remove the last shape">Undo</button>
+          <button type="button" class="secondary" id="nia-clear" title="Remove lines, arrows, slopes, and angles — keeps scale reference and measure lines">Clear shapes</button>
+          <button type="button" class="secondary" id="nia-remove-image" title="Remove the loaded image">Remove image</button>
+          <button type="button" class="primary" id="nia-export" title="Download annotated image as PNG">Export PNG</button>
+        </div>
+
+        <p id="nia-status" class="muted nia-status" aria-live="polite">
+          Drop an image into the area below, paste from clipboard, or click <em>Load image</em>.
+        </p>
+
+        <div class="nia-slope-row">
+          <span class="nia-slope-tag">Slope</span>
+          <span id="nia-slope-readout" class="muted">
+            Draw a Slope line between two points on the image, then enter the real-world distance and
+            the depth at each endpoint to compute rise/run.
+          </span>
+          <label class="nia-slope-field" title="Real-world horizontal distance between endpoints A and B">
+            Distance
+            <input type="number" id="nia-slope-distance" step="any" min="0" placeholder="—" disabled />
+            <span class="field-unit" id="nia-slope-unit-1">ft</span>
+          </label>
+          <label class="nia-slope-field" title="Depth at endpoint A (start of the drag)">
+            Depth A
+            <input type="number" id="nia-slope-depthA" step="any" placeholder="—" disabled />
+            <span class="field-unit" id="nia-slope-unit-2">ft</span>
+          </label>
+          <label class="nia-slope-field" title="Depth at endpoint B (end of the drag)">
+            Depth B
+            <input type="number" id="nia-slope-depthB" step="any" placeholder="—" disabled />
+            <span class="field-unit" id="nia-slope-unit-3">ft</span>
+          </label>
+          <button type="button" class="primary" id="nia-apply-slope" disabled title="Use the slope value as the Beach Slope input above">Use as Beach Slope</button>
+        </div>
+
+        <div class="nia-scale-row">
+          <span class="nia-scale-tag">Scale</span>
+          <span id="nia-scale-readout" class="muted">
+            Draw <strong>Scale cal</strong> on a known length, enter its distance in feet, then <em>Apply scale</em>.
+            Use <strong>Measure</strong> for other lengths — values use image pixels and stay correct when you zoom or pan.
+          </span>
+          <label class="nia-slope-field" title="Real-world length of the cyan reference segment (feet)">
+            Ref length
+            <input type="number" id="nia-ref-length" step="any" min="0" placeholder="—" />
+            <span class="field-unit">ft</span>
+          </label>
+          <button type="button" class="primary" id="nia-apply-scale-cal" disabled title="Apply reference length to the cyan scale line">
+            Apply scale
+          </button>
+          <button type="button" class="secondary" id="nia-clear-scale-cal" title="Remove scale reference and all measure lines">
+            Clear scale &amp; measures
+          </button>
+        </div>
+
+        <div class="nia-stage" id="nia-stage" tabindex="0" aria-label="Image analyzer canvas">
+          <canvas id="nia-canvas" width="900" height="540"></canvas>
+          <div class="nia-drop-hint" id="nia-drop-hint">Drop image to load</div>
+          <div class="nia-empty" id="nia-empty">
+            <div>No image loaded</div>
+            <div class="muted" style="margin-top: 0.35rem; font-size: 0.85rem">
+              Drop an image here, paste (⌘V / Ctrl+V), or click <em>Load image</em>.
+            </div>
+          </div>
+        </div>
+
+        <div class="note-box nia-note">
+          <strong>Tips</strong>
+          <div class="muted" style="margin-top: 0.35rem">
+            <strong>Slope tool:</strong> draw a line between two points on the image (no georeferencing
+            required). Then enter the real-world <em>horizontal distance</em> between endpoints A and B
+            and the <em>depth at each end</em>. The tool computes
+            <em>slope = |Depth&nbsp;B − Depth&nbsp;A| / Distance</em>. Use feet for all three values
+            (or any consistent unit). Click <em>Use as Beach Slope</em> to push the value into the input
+            above. Endpoints are labelled A (where you started the drag) and B (where you released).<br />
+            <strong>Scale cal / Measure:</strong> draw <em>Scale cal</em> along something with a known length
+            (jetty, scale bar, GPS span), enter that length in feet, and <em>Apply scale</em>. Then use
+            <em>Measure</em> for other distances — lengths are computed from <strong>image pixels</strong>, so
+            they stay correct when you zoom or pan. Tips for best accuracy: zoom in before drawing the scale
+            reference; hold <kbd>Shift</kbd> to lock the segment to 0°/45°/90°; new scale/measure points snap
+            to existing endpoints when within ~10 screen pixels, so you can refine on the same object at any
+            zoom and get identical calibration. The Scale row shows the live conversion in both image pixels
+            and screen pixels — only the screen-pixel value changes with zoom; the image-pixel value (and
+            every measured distance) does not.<br />
+            <strong>Angle tool:</strong> each new <em>Line</em> or <em>Arrow</em> you draw becomes the angle
+            reference automatically (so it won’t stay stuck on an older Slope line). Click any segment to pick
+            a different reference, then hover to read the relative angle. Click in open space to lock a
+            permanent label, or press <kbd>Esc</kbd> to clear.<br />
+            <strong>Zoom &amp; pan:</strong> use the <em>−</em> / <em>+</em> / <em>Fit</em> buttons or scroll
+            the mouse wheel over the canvas (zoom centers on the cursor). Pan by holding
+            <kbd>Space</kbd> + drag, or by middle-click and drag.
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="wind-wave-forecast"
+        class="panel wind-wave-section mft-tool-pane"
+        aria-labelledby="ww-heading"
+        tabindex="-1"
+      >
+        <h2 id="ww-heading">Wind Wave Forecast</h2>
+        <p class="muted wind-wave-lead">
+          Enter wind parameters to generate a parametric sea height forecast. This height and period should resemble
+          observation. This is not a spectral prediction.
+        </p>
+        <div class="grid grid-2 wind-wave-inputs">
+          <label>
+            Wind speed <span class="tip">(integer 1–150)</span>
+            <input type="number" id="ww-wind-speed" step="1" min="1" max="150" placeholder="e.g. 25" />
+            <span class="field-unit">knots</span>
+          </label>
+          <label>
+            Wind speed uncertainty <span class="tip">(positive integer, knots)</span>
+            <input type="number" id="ww-wind-uncertainty" step="1" min="0" placeholder="e.g. 3" />
+            <span class="field-unit">knots</span>
+          </label>
+          <label>
+            Current speed <span class="tip">(knots; opposing waves — optional)</span>
+            <input type="number" id="ww-current-speed" step="any" placeholder="e.g. 2" />
+            <span class="field-unit">knots</span>
+          </label>
+          <label>
+            Fetch length <span class="tip">(positive integer)</span>
+            <input type="number" id="ww-fetch-length" step="1" min="1" placeholder="e.g. 50" />
+            <span class="field-unit">nautical miles</span>
+          </label>
+          <label>
+            Wind duration <span class="tip">(positive integer)</span>
+            <input type="number" id="ww-wind-duration" step="1" min="1" placeholder="e.g. 12" />
+            <span class="field-unit">hours</span>
+          </label>
+        </div>
+        <div class="actions">
+          <button type="button" class="primary" id="ww-calculate">Calculate</button>
+          <button type="button" class="secondary" id="ww-add-wind">Add wind to existing sea</button>
+          <button type="button" class="secondary" id="ww-start-over">Start over</button>
+        </div>
+        <p id="ww-error" class="error hidden" role="alert"></p>
+        <p class="ww-growth-msg" id="ww-growth-msg">—</p>
+        <div id="ww-history" class="wind-wave-history"></div>
+        <div class="wind-wave-output-wrap">
+          <table class="wind-wave-table">
+            <tbody>
+              <tr>
+                <th scope="row">Used fetch (modified by duration)</th>
+                <td id="ww-fetch-used">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Significant wave height H<sub>s</sub> (H<sub>1/3</sub>)</th>
+                <td id="ww-sig-height">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Modified significant wave height (with current)</th>
+                <td id="ww-sig-height-current">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Significant wave period P<sub>s</sub></th>
+                <td id="ww-sig-period">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Significant wave height, unlimited duration</th>
+                <td id="ww-height-unlimited">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Mean wave height 〈H〉</th>
+                <td id="ww-mean-height">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Highest one-tenth of waves H<sub>1/10</sub></th>
+                <td id="ww-h-one-tenth">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Max wave height H<sub>max</sub> (large sample)</th>
+                <td id="ww-h-max">—</td>
+              </tr>
+              <tr>
+                <th scope="row">H<sub>s</sub> range for wind speed uncertainty</th>
+                <td id="ww-height-range">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Wave steepness</th>
+                <td id="ww-steepness">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section
+        id="hurricane-wave-forecast"
+        class="panel hurricane-section mft-tool-pane"
+        aria-labelledby="hur-heading"
+        tabindex="-1"
+      >
+        <h2 id="hur-heading">Hurricane Wave Forecast</h2>
+        <p class="muted">
+          The parametric tropical cyclone wave model computes deep-water wave stats for the <strong>right-front</strong> quadrant
+          using symmetric cyclone inputs.
+        </p>
+        <div class="grid grid-2">
+          <label>
+            Radius of 34 kt winds
+            <input type="number" id="hur-r34" step="any" min="1" placeholder="e.g. 300" />
+            <span class="field-unit">nautical miles</span>
+          </label>
+          <label>
+            Radius of 50 kt winds
+            <input type="number" id="hur-r50" step="any" min="0" placeholder="e.g. 100" />
+            <span class="field-unit">nautical miles</span>
+          </label>
+          <label>
+            Radius of 64 kt winds
+            <input type="number" id="hur-r64" step="any" min="0" placeholder="e.g. 50" />
+            <span class="field-unit">nautical miles</span>
+          </label>
+          <label>
+            Max sustained winds
+            <input type="number" id="hur-vmax" step="any" min="1" placeholder="e.g. 100" />
+            <span class="field-unit">knots</span>
+          </label>
+          <label>
+            Radius of maximum winds
+            <input type="number" id="hur-rmax" step="any" min="1" placeholder="e.g. 25" />
+            <span class="field-unit">nautical miles</span>
+          </label>
+          <label>
+            Translation speed
+            <input type="number" id="hur-speed" step="any" min="0" placeholder="e.g. 15" />
+            <span class="field-unit">knots</span>
+          </label>
+          <label>
+            Wind uncertainty (optional)
+            <input type="number" id="hur-uncertainty" step="any" min="0" placeholder="e.g. 10" />
+            <span class="field-unit">knots</span>
+          </label>
+          <label>
+            Duration at this intensity
+            <input type="number" id="hur-duration" step="any" min="0.1" placeholder="e.g. 12" />
+            <span class="field-unit">hours</span>
+          </label>
+        </div>
+        <div class="actions">
+          <button type="button" class="primary" id="hur-calculate">Calculate</button>
+        </div>
+        <p id="hur-error" class="error hidden" role="alert"></p>
+
+        <div class="wind-wave-output-wrap">
+          <h3 class="subhead">Right front quadrant</h3>
+          <table class="wind-wave-table">
+            <tbody>
+              <tr><th scope="row">Significant wave height H<sub>s</sub></th><td id="hur-rf-hs">—</td></tr>
+              <tr><th scope="row">Significant wave period P<sub>s</sub></th><td id="hur-rf-ps">—</td></tr>
+              <tr><th scope="row">Hs (unlimited duration)</th><td id="hur-rf-hs-unlim">—</td></tr>
+              <tr><th scope="row">Mean wave height 〈H〉</th><td id="hur-rf-mean">—</td></tr>
+              <tr><th scope="row">H<sub>1/10</sub></th><td id="hur-rf-h10">—</td></tr>
+              <tr><th scope="row">H<sub>max</sub></th><td id="hur-rf-hmax">—</td></tr>
+              <tr><th scope="row">Hs range for uncertainty</th><td id="hur-rf-range">—</td></tr>
+            </tbody>
+          </table>
+
+          <h3 class="subhead" style="margin-top: 1rem">Translation-speed diagnostics</h3>
+          <div
+            class="muted"
+            style="max-width: 72ch; font-size: 0.88rem; margin: 0.35rem 0 0.65rem"
+          >
+            <p style="margin: 0 0 0.5rem">
+              The important physical behavior from the (MacAfee) trapped-fetch concept is:
+            </p>
+            <ul style="margin: 0 0 0.5rem; padding-left: 1.2rem">
+              <li>Slow-moving hurricanes → waves outrun storm → reduced growth</li>
+              <li>
+                Moderate translation speed near wave group velocity → trapped fetch resonance → maximum wave growth
+              </li>
+              <li>
+                Very fast hurricanes → storm outruns waves → asymmetric but less efficient sustained growth
+              </li>
+            </ul>
+            <p style="margin: 0">
+              Storm forward speed is one of the dominant controls on hurricane wave development. These values should be used
+              to modify the sea height employed for decay purposes below.
+            </p>
+          </div>
+          <table class="wind-wave-table">
+            <tbody>
+              <tr>
+                <th scope="row">Dynamic Fetch Resonant Period</th>
+                <td id="hur-dynamic-resonant-period">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Limiting Dynamic Height</th>
+                <td id="hur-dynamic-limit-height">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="hur-decay-panel" id="hur-swell-spectral-panel">
+          <h3 class="subhead">Propagated swell (spectral model)</h3>
+          <p class="muted" style="max-width: 72ch; font-size: 0.88rem">
+            The hurricane run supplies significant sea height and period at the fetch (right-front), which you may override. The
+            page derives an equivalent wind speed for the spectral engine so fetch-front H<sub>s</sub> matches your value, uses
+            the same wind duration as in the right-front run (or the duration field if no run yet), then runs the same geometry
+            and decay as the main spectral section.
+          </p>
+          <h4 class="subhead" style="margin-top: 0.75rem; font-size: 0.95rem">Target location</h4>
+          <div class="grid grid-2">
+            <label>
+              Year <span class="tip">(must match fetch date year; leap rules same as spectral)</span>
+              <input type="number" id="hur-swell-year" min="1970" max="2100" step="1" required />
+            </label>
+            <label>
+              Forecast latitude ° <span class="tip">(negative = South)</span>
+              <input type="number" id="hur-swell-fc-lat" step="any" required />
+            </label>
+            <label>
+              Forecast longitude ° <span class="tip">(negative = West)</span>
+              <input type="number" id="hur-swell-fc-lon" step="any" required />
+            </label>
+          </div>
+          <h4 class="subhead" style="margin-top: 0.75rem; font-size: 0.95rem">Sea at fetch &amp; event time</h4>
+          <div class="grid grid-2">
+            <label class="grid-span-2">
+              <button type="button" class="secondary" id="hur-swell-seed-sea">
+                Apply right-front H<sub>s</sub> / P<sub>s</sub> from hurricane run
+              </button>
+            </label>
+            <label>
+              H<sub>s</sub> at fetch <span class="tip">(feet — from hurricane or your value)</span>
+              <input type="number" id="hur-swell-fetch-hs" step="any" min="0" placeholder="Run hurricane or enter" />
+              <span class="field-unit">feet</span>
+            </label>
+            <label>
+              P<sub>s</sub> at fetch <span class="tip">(seconds — from hurricane or your value)</span>
+              <input type="number" id="hur-swell-fetch-ps" step="any" min="0" placeholder="Run hurricane or enter" />
+              <span class="field-unit">seconds</span>
+            </label>
+            <label>
+              Fetch date (UTC) <span class="tip">(YYYY-MM-DD)</span>
+              <input type="date" id="hur-swell-fetch-date" required />
+            </label>
+            <label>
+              Hour UTC <span class="tip">(0–23)</span>
+              <input type="number" id="hur-swell-fetch-hour" min="0" max="23" step="1" value="12" />
+            </label>
+            <label>
+              Transmission <span class="tip">(% to site, 0–100)</span>
+              <input type="number" id="hur-swell-itf" step="1" min="0" max="100" value="100" />
+              <span class="field-unit">%</span>
+            </label>
+          </div>
+          <h4 class="subhead" style="margin-top: 0.75rem; font-size: 0.95rem">Fetch line and width</h4>
+          <div class="grid grid-2">
+            <label>
+              Front of fetch — latitude °
+              <input type="number" id="hur-swell-front-lat" step="any" placeholder="e.g. 25" />
+            </label>
+            <label>
+              Front — longitude °
+              <input type="number" id="hur-swell-front-lon" step="any" placeholder="e.g. -80" />
+            </label>
+            <label>
+              Rear of fetch — latitude °
+              <input type="number" id="hur-swell-rear-lat" step="any" placeholder="e.g. 24" />
+            </label>
+            <label>
+              Rear — longitude °
+              <input type="number" id="hur-swell-rear-lon" step="any" placeholder="e.g. -79" />
+            </label>
+            <label class="grid-span-2">
+              Width across fetch (NM)
+              <input type="number" id="hur-swell-width" step="any" min="1" placeholder="e.g. 200" />
+              <span class="field-unit">nautical miles</span>
+            </label>
+          </div>
+          <div class="actions">
+            <button type="button" class="primary" id="hur-swell-run">Run spectral swell to target</button>
+          </div>
+          <p id="hur-swell-error" class="error hidden" role="alert"></p>
+          <div id="hur-swell-summary" class="hur-swell-summary hidden" aria-live="polite"></div>
+          <div id="hur-swell-chart-hs-wrap" class="hur-swell-chart-panel hidden" aria-hidden="true">
+            <p class="muted chart-hint" style="margin-top: 0">
+              Hourly swell at the forecast point. Hover for height and period.
+            </p>
+            <div class="chart-controls">
+              <label class="inline-label">
+                Time display
+                <select id="hur-swell-chart-timezone">
+                  <option value="utc" selected>UTC</option>
+                  <option value="local">Local (computer clock)</option>
+                </select>
+              </label>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="hur-swell-chart-hs" aria-label="Swell height versus time"></canvas>
+            </div>
+          </div>
+          <p class="hourly-toggle-row hur-swell-table-toggle-row hidden" id="hur-swell-table-toggle-row">
+            <button type="button" class="link-button" id="hur-swell-toggle-bands" aria-expanded="false">
+              Show nine period-band columns
+            </button>
+            <span class="muted" style="font-size: 0.88rem">
+              · Same hourly series as the plot. Optional columns match the spectral hourly table energy bins.
+            </span>
+          </p>
+          <div class="hur-decay-scroll">
+            <table class="wind-wave-table" id="hur-swell-table">
+              <thead id="hur-swell-table-head"></thead>
+              <tbody id="hur-swell-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="sand-transport" class="panel mft-tool-pane" aria-labelledby="st-heading" tabindex="-1">
+        <h2 id="st-heading">Sand Transport</h2>
+        <p class="muted">
+          The Beach Loss calculation estimates sand movement by combining how strong the alongshore current is with how much sand
+          can actually be mobilized. The current speed (which already reflects wave angle and energy) sets the transport
+          capacity, while wave height and beach slope scale how effectively that flow can carry sediment. Grain size
+          influences both mobility (G) and a threshold (Hcrit)—so small waves may move little sand, but once waves exceed
+          that threshold, transport increases rapidly. Multiplying by event duration then converts that transport rate
+          into a total volume of sand moved out of the area.
+        </p>
+        <p class="muted">
+          The Beach Response calculation provides a simplified predictive index of likely beach accretion, visible
+          shoreline narrowing, and offshore sandbar development by combining surf height, wave period, beach slope, sediment
+          grain settling characteristics, and longshore current velocity to estimate how energetic surf conditions
+          redistribute sand within the nearshore zone.
+        </p>
+
+        <form id="st-form" class="grid grid-2">
+          <label class="grid-span-2">
+            Grain size
+            <select id="st-grain" required>
+              <option value="very-fine">Very Fine</option>
+              <option value="fine">Fine</option>
+              <option value="medium" selected>Medium</option>
+              <option value="coarse">Coarse</option>
+            </select>
+          </label>
+
+          <label class="grid-span-2">
+            K
+            <select id="st-k" required>
+              <option value="2500">2,500</option>
+              <option value="5000">5,000</option>
+              <option value="7500">7,500</option>
+              <option value="10000">10,000</option>
+              <option value="12500">12,500</option>
+              <option value="15000" selected>15,000</option>
+              <option value="17500">17,500</option>
+              <option value="20000">20,000</option>
+            </select>
+          </label>
+
+          <div class="grid-span-2 nearshore-intermediate" aria-live="polite" style="margin-top: 0">
+            <div class="nearshore-intermediate-row">
+              <span class="nearshore-intermediate-label">G used</span>
+              <span class="nearshore-intermediate-value" id="st-g-used">—</span>
+            </div>
+            <div class="nearshore-intermediate-row">
+              <span class="nearshore-intermediate-label">H<sub>crit</sub> used</span>
+              <span class="nearshore-intermediate-value" id="st-hcrit-used">—</span>
+              <span class="nearshore-intermediate-unit">ft</span>
+            </div>
+            <div class="nearshore-intermediate-row">
+              <span class="nearshore-intermediate-label">w<sub>s</sub> used (Beach Response)</span>
+              <span class="nearshore-intermediate-value" id="st-ws-used">—</span>
+            </div>
+          </div>
+
+          <label>
+            Hb (Surf Height)
+            <input type="number" id="st-hb" step="any" min="0" placeholder="e.g. 4" required />
+            <span class="field-unit">ft</span>
+          </label>
+
+          <label>
+            Wave period
+            <input type="number" id="st-period" step="any" min="0" placeholder="e.g. 12" required />
+            <span class="field-unit">s</span>
+          </label>
+
+          <label>
+            Vls
+            <input type="number" id="st-vls" step="any" min="0" placeholder="e.g. 12" required />
+            <span class="field-unit">knots</span>
+          </label>
+
+          <label>
+            Slope
+            <input type="number" id="st-slope" step="any" min="0" placeholder="e.g. 0.05" required />
+          </label>
+
+          <label>
+            Days
+            <input type="number" id="st-days" step="1" min="0" placeholder="e.g. 3" required />
+            <span class="field-unit">days</span>
+          </label>
+        </form>
+
+        <div class="actions">
+          <button type="button" class="primary" id="st-calc">Calculate</button>
+        </div>
+
+        <p id="st-error" class="error hidden" role="alert"></p>
+        <div id="st-output" class="note-box hidden" aria-live="polite"></div>
+
+        <h3 class="subhead" style="margin-top: 1.25rem">Shoreline Type vs. K Coefficient</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Shoreline Type</th>
+                <th scope="col">Description</th>
+                <th scope="col">Typical K Range</th>
+                <th scope="col">Why</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Highly Sheltered / Pocket Beach</td>
+                <td>Small embayments, strong headland protection</td>
+                <td>2,000 – 5,000</td>
+                <td>Very limited wave energy and angle; strong trapping</td>
+              </tr>
+              <tr>
+                <td>Embayed Coast (e.g., San Clemente)</td>
+                <td>Partial shadowing, directional filtering</td>
+                <td>4,000 – 9,000</td>
+                <td>Reduced NW energy, selective exposure to S swell</td>
+              </tr>
+              <tr>
+                <td>Moderately Exposed Coast</td>
+                <td>Open but with some refraction/structures</td>
+                <td>7,000 – 12,000</td>
+                <td>Balanced energy and angle; moderate efficiency</td>
+              </tr>
+              <tr>
+                <td>Fully Exposed Open Coast</td>
+                <td>Straight shoreline, direct wave attack</td>
+                <td>10,000 – 20,000</td>
+                <td>Maximum wave energy and angle preserved</td>
+              </tr>
+              <tr>
+                <td>High-Energy Dissipative Beach</td>
+                <td>Wide surf zone, fine sand</td>
+                <td>15,000 – 30,000+</td>
+                <td>Strong currents + highly mobile sediment</td>
+              </tr>
+              <tr>
+                <td>Reflective / Steep Beach</td>
+                <td>Narrow surf zone, coarse sand</td>
+                <td>5,000 – 10,000</td>
+                <td>Less breaking zone → reduced transport efficiency</td>
+              </tr>
+              <tr>
+                <td>Headland-Shadowed (Directional)</td>
+                <td>Strong seasonal blocking</td>
+                <td>3,000 – 8,000</td>
+                <td>Transport highly dependent on wave direction</td>
+              </tr>
+              <tr>
+                <td>Inlet / Jetty-Influenced Coast</td>
+                <td>Interruptions to littoral drift</td>
+                <td>Variable (3,000 – 15,000)</td>
+                <td>Transport efficiency depends on bypassing</td>
+              </tr>
+              <tr>
+                <td>Engineered / Nourished Beach (fresh placement)</td>
+                <td>Recently placed, flatter profile</td>
+                <td>8,000 – 18,000 (initial)</td>
+                <td>High early mobility before equilibration</td>
+              </tr>
+              <tr>
+                <td>Armored / Constrained Coast</td>
+                <td>Seawalls, limited sediment supply</td>
+                <td>2,000 – 6,000</td>
+                <td>Transport limited by sand availability</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="drift-module" class="panel mft-tool-pane" aria-labelledby="drift-heading" tabindex="-1">
+        <h2 id="drift-heading">Drift Module</h2>
+        <p class="muted">Select an object, then click on the plot to drop it and simulate drift.</p>
+
+        <div class="grid grid-2" style="margin-top: 0.75rem">
+          <label>
+            Object
+            <select id="dm-object"></select>
+          </label>
+          <label>
+            Hours
+            <input type="number" id="dm-hours" min="1" max="240" step="1" value="24" />
+          </label>
+          <label>
+            Particles
+            <input type="number" id="dm-particles" min="10" max="2000" step="10" value="300" />
+          </label>
+          <label>
+            Heatmap bins
+            <input type="number" id="dm-bins" min="10" max="200" step="1" value="60" />
+          </label>
+          <label>
+            Current speed
+            <input type="number" id="dm-current-speed" min="0" step="any" value="0.5" />
+            <span class="field-unit">knots</span>
+          </label>
+          <label>
+            Current direction (to)
+            <input type="number" id="dm-current-dir-to" min="0" max="360" step="any" value="90" />
+            <span class="field-unit">degrees</span>
+          </label>
+          <label>
+            Wind speed
+            <input type="number" id="dm-wind-speed" min="0" step="any" value="8" />
+            <span class="field-unit">knots</span>
+          </label>
+          <label>
+            Wind direction (from)
+            <input type="number" id="dm-wind-dir-from" min="0" max="360" step="any" value="270" />
+            <span class="field-unit">degrees</span>
+          </label>
+          <label class="grid-span-2">
+            Origin time
+            <input type="datetime-local" id="dm-origin-time" />
+          </label>
+          <label>
+            Origin latitude
+            <input type="number" id="dm-origin-lat" step="any" min="-90" max="90" placeholder="e.g. 34.3" />
+            <span class="field-unit">° (optional)</span>
+          </label>
+          <label>
+            Origin longitude
+            <input type="number" id="dm-origin-lon" step="any" min="-180" max="180" placeholder="e.g. -120.7" />
+            <span class="field-unit">° (optional)</span>
+          </label>
+          <label class="grid-span-2">
+            Display time as
+            <select id="dm-timezone">
+              <option value="local" selected>Computer time</option>
+              <option value="utc">UTC</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="primary" id="dm-run">Run</button>
+          <button type="button" class="secondary" id="dm-clear">Clear</button>
+        </div>
+
+        <p id="dm-status" class="muted" aria-live="polite" style="margin-top: 0.5rem">
+          Click anywhere in the plot to start.
+        </p>
+        <p id="dm-diagnostics" class="muted" aria-live="polite" style="margin-top: 0.35rem"></p>
+
+        <div class="note-box" style="max-width: 80ch; margin-top: 0.75rem">
+          <strong>What this shows</strong>
+          <div class="muted" style="margin-top: 0.35rem">
+            The simulation drops an object at the selected origin and steps forward hourly using your wind/current.
+            <strong>Thin lines</strong> are individual particle outcomes (uncertainty), the <strong>thick white line</strong>
+            is the mean drift track, and the <strong>blue shading</strong> is a density heatmap.
+            Rings are distance from origin in <strong>1 nm</strong>. Dots on the mean line are hourly positions (labels every 6 hours).
+          </div>
+        </div>
+
+        <div class="chart-wrap dm-canvas-wrap" style="height: min(75vh, 980px)">
+          <div class="dm-zoom-controls" aria-label="Zoom controls">
+            <button type="button" class="secondary dm-zoom-btn" id="dm-zoom-in">+</button>
+            <button type="button" class="secondary dm-zoom-btn" id="dm-zoom-out">−</button>
+          </div>
+          <pre id="dm-geo-readout" class="dm-geo-readout" aria-live="polite"></pre>
+          <canvas id="dm-canvas" width="900" height="900"></canvas>
+        </div>
+      </section>
+
+      <section id="wave-orbitals" class="panel mft-tool-pane" aria-labelledby="wave-orbitals-heading" tabindex="-1">
+        <h2 id="wave-orbitals-heading">Wave Orbitals</h2>
+        <p class="muted">
+          Linear (Airy) wave orbits for the depth you enter. Wavelength <em>L</em> comes from the dispersion relation
+          <em>ω² = g k tanh(kd)</em> (finite depth); orbits are <strong>elliptical</strong>, flattening toward pure
+          horizontal motion at the seabed. Enter wave height <em>H</em>, period <em>T</em>, and water depth <em>d</em>.
+        </p>
+
+        <div class="grid grid-2" style="margin-top: 0.75rem">
+          <label>
+            Wave height H
+            <input type="number" id="wo-height" step="any" min="0" placeholder="e.g. 6" value="6" />
+            <span class="field-unit">feet</span>
+          </label>
+          <label>
+            Wave period T
+            <input type="number" id="wo-period" step="any" min="0" placeholder="e.g. 12" value="12" />
+            <span class="field-unit">seconds</span>
+          </label>
+          <label>
+            Water depth d <span class="tip">(actual seafloor; drives physics)</span>
+            <input type="number" id="wo-depth" step="any" min="0" placeholder="e.g. 600" value="600" />
+            <span class="field-unit">feet</span>
+          </label>
+          <label>
+            View depth <span class="tip">(graphic only; leave blank to match d)</span>
+            <input type="number" id="wo-view-depth" step="any" min="0" placeholder="e.g. 50" />
+            <span class="field-unit">feet</span>
+          </label>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="primary" id="wo-calculate">Calculate</button>
+        </div>
+
+        <p id="wo-error" class="error hidden" role="alert"></p>
+
+        <div class="nearshore-output-wrap">
+          <table class="nearshore-table">
+            <tbody>
+              <tr><th scope="row">Wavelength L</th><td id="wo-wavelength">—</td></tr>
+              <tr><th scope="row">Depth of disturbance (L/2)</th><td id="wo-dod">—</td></tr>
+              <tr><th scope="row">Surface excursions (max)</th><td id="wo-surf-diam">—</td></tr>
+              <tr><th scope="row">Surface orbital velocity (max)</th><td id="wo-surf-vel">—</td></tr>
+              <tr><th scope="row">Orbital velocity at seafloor (max)</th><td id="wo-floor-vel">—</td></tr>
+              <tr><th scope="row">Sediment mobilized at seafloor</th><td id="wo-sediment">—</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="subhead">Orbital motion with depth</h3>
+        <p class="muted" style="margin-bottom: 0.25rem">
+          Move the mouse over the diagram to read depth, horizontal and vertical excursion diameters, and maximum
+          horizontal orbital velocity at that depth.
+        </p>
+        <p id="wo-readout" class="muted" aria-live="polite" style="margin: 0.25rem 0 0.5rem; min-height: 1.4em; font-variant-numeric: tabular-nums"></p>
+        <div class="chart-wrap wo-canvas-wrap" style="height: min(75vh, 720px)">
+          <canvas id="wo-canvas" width="900" height="700"></canvas>
+        </div>
+
+        <div class="note-box">
+          <strong>About this model</strong>
+          <div class="muted" style="margin-top: 0.35rem">
+            Uses <strong>finite-depth linear wave theory</strong>. Wavenumber <em>k</em> solves
+            <em>ω² = g k tanh(kd)</em> with <em>ω = 2π/T</em>; wavelength <em>L = 2π/k</em> (≤ deep-water
+            <em>gT²/(2π)</em> for the same period). Orbital excursions:
+            horizontal <em>a<sub>h</sub> = (H/2) cosh(k(z+d)) / sinh(kd)</em>, vertical
+            <em>a<sub>v</sub> = (H/2) sinh(k(z+d)) / sinh(kd)</em>; max horizontal speed
+            <em>u<sub>max</sub> = (πH/T) cosh(k(z+d)) / sinh(kd)</em>. At the free surface this reduces to
+            <em>(πH/T) coth(kd)</em>; in deep water (<em>kd</em> large) it matches the exponential decay form.
+            <br /><br />
+            <strong>Sediment thresholds</strong> use approximate critical orbital velocities for incipient motion
+            on a flat sand bed (Hjulström-style values; ~0.10 m/s for very fine sand, ~0.15 fine, ~0.25 medium,
+            ~0.40 coarse, ~0.60 very coarse, ~1.00 granules, ~1.50 pebbles). When motion reaches the seafloor,
+            an arrow on the chart marks its location, magnitude, and the range of grain sizes likely mobilized.
+          </div>
+        </div>
+      </section>
+      </main>
+    </div>
+    <script src="mft-shell.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="swell-engine.js"></script>
+    <script src="app.js"></script>
+    <script src="nearshore.js"></script>
+    <script src="nearshore-image-analyzer.js"></script>
+    <script src="wind-wave-forecast.js"></script>
+    <script src="hurricane-wave-forecast.js"></script>
+    <script src="sand-transport.js"></script>
+    <script src="drift-module.js"></script>
+    <script src="wave-orbitals.js"></script>
+  </body>
+</html>
